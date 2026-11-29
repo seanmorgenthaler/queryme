@@ -1,0 +1,231 @@
+PostgreSQL, report date: ('16.2', datetime.date(2026, 11, 29))
+
+before / overdue
+Limit  (cost=1675.93..1675.99 rows=25 width=69) (actual rows=25 loops=1)
+  Buffers: shared hit=1087
+  ->  Sort  (cost=1675.93..1677.41 rows=590 width=69) (actual rows=25 loops=1)
+        Sort Key: l.due_date, l.loan_id
+        Sort Method: top-N heapsort  Memory: 30kB
+        Buffers: shared hit=1087
+        ->  Hash Join  (cost=779.41..1659.28 rows=590 width=69) (actual rows=300 loops=1)
+              Hash Cond: (l.user_id = u.user_id)
+              Buffers: shared hit=1087
+              ->  Nested Loop  (cost=711.41..1586.78 rows=590 width=58) (actual rows=300 loops=1)
+                    Buffers: shared hit=1064
+                    ->  Hash Join  (cost=711.12..1376.23 rows=590 width=20) (actual rows=300 loops=1)
+                          Hash Cond: (l.copy_id = c.copy_id)
+                          Buffers: shared hit=164
+                          ->  Bitmap Heap Scan on loan l  (cost=23.39..686.95 rows=590 width=16) (actual rows=300 loops=1)
+                                Recheck Cond: (return_date IS NULL)
+                                Filter: (due_date < CURRENT_DATE)
+                                Rows Removed by Filter: 300
+                                Heap Blocks: exact=5
+                                Buffers: shared hit=9
+                                ->  Bitmap Index Scan on uq_loan_one_open_per_copy  (cost=0.00..23.24 rows=594 width=0) (actual rows=600 loops=1)
+                                      Buffers: shared hit=4
+                          ->  Hash  (cost=391.77..391.77 rows=23677 width=8) (actual rows=23677 loops=1)
+                                Buckets: 32768  Batches: 1  Memory Usage: 1181kB
+                                Buffers: shared hit=155
+                                ->  Seq Scan on copy c  (cost=0.00..391.77 rows=23677 width=8) (actual rows=23677 loops=1)
+                                      Buffers: shared hit=155
+                    ->  Index Scan using item_pkey on item i  (cost=0.29..0.36 rows=1 width=46) (actual rows=1 loops=300)
+                          Index Cond: (item_id = c.item_id)
+                          Buffers: shared hit=900
+              ->  Hash  (cost=43.00..43.00 rows=2000 width=15) (actual rows=2000 loops=1)
+                    Buckets: 2048  Batches: 1  Memory Usage: 112kB
+                    Buffers: shared hit=23
+                    ->  Seq Scan on library_user u  (cost=0.00..43.00 rows=2000 width=15) (actual rows=2000 loops=1)
+                          Buffers: shared hit=23
+Planning:
+  Buffers: shared hit=18
+Planning Time: 0.266 ms
+Execution Time: 2.829 ms
+
+before / demand
+Incremental Sort  (cost=4433.61..4497.55 rows=960 width=67) (actual rows=12 loops=1)
+  Sort Key: ranked.media_type, ranked."position"
+  Presorted Key: ranked.media_type
+  Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 26kB  Peak Memory: 26kB
+  Buffers: shared hit=1051
+  ->  Subquery Scan on ranked  (cost=4416.32..4447.52 rows=960 width=67) (actual rows=12 loops=1)
+        Buffers: shared hit=1051
+        ->  WindowAgg  (cost=4416.32..4437.92 rows=960 width=67) (actual rows=12 loops=1)
+              Run Condition: (row_number() OVER (?) <= 3)
+              Buffers: shared hit=1051
+              ->  Sort  (cost=4416.32..4418.72 rows=960 width=59) (actual rows=571 loops=1)
+                    Sort Key: i.media_type, d.checkouts DESC, i.item_id
+                    Sort Method: quicksort  Memory: 75kB
+                    Buffers: shared hit=1051
+                    ->  Hash Join  (cost=3882.25..4368.77 rows=960 width=59) (actual rows=571 loops=1)
+                          Hash Cond: (i.item_id = d.item_id)
+                          Buffers: shared hit=1051
+                          ->  Seq Scan on item i  (cost=0.00..438.37 rows=18337 width=51) (actual rows=18337 loops=1)
+                                Buffers: shared hit=255
+                          ->  Hash  (cost=3870.25..3870.25 rows=960 width=12) (actual rows=571 loops=1)
+                                Buckets: 1024  Batches: 1  Memory Usage: 33kB
+                                Buffers: shared hit=796
+                                ->  Subquery Scan on d  (cost=3851.05..3870.25 rows=960 width=12) (actual rows=571 loops=1)
+                                      Buffers: shared hit=796
+                                      ->  HashAggregate  (cost=3851.05..3860.65 rows=960 width=12) (actual rows=571 loops=1)
+                                            Group Key: c.item_id
+                                            Batches: 1  Memory Usage: 129kB
+                                            Buffers: shared hit=796
+                                            ->  Hash Join  (cost=687.73..3846.25 rows=960 width=4) (actual rows=600 loops=1)
+                                                  Hash Cond: (l.copy_id = c.copy_id)
+                                                  Buffers: shared hit=796
+                                                  ->  Seq Scan on loan l  (cost=0.00..3156.00 rows=960 width=4) (actual rows=600 loops=1)
+                                                        Filter: ((checkout_date >= (CURRENT_DATE - 29)) AND (checkout_date < (CURRENT_DATE + 1)))
+                                                        Rows Removed by Filter: 100000
+                                                        Buffers: shared hit=641
+                                                  ->  Hash  (cost=391.77..391.77 rows=23677 width=8) (actual rows=23677 loops=1)
+                                                        Buckets: 32768  Batches: 1  Memory Usage: 1181kB
+                                                        Buffers: shared hit=155
+                                                        ->  Seq Scan on copy c  (cost=0.00..391.77 rows=23677 width=8) (actual rows=23677 loops=1)
+                                                              Buffers: shared hit=155
+Planning:
+  Buffers: shared hit=6
+Planning Time: 0.162 ms
+Execution Time: 8.445 ms
+
+before / author
+GroupAggregate  (cost=965.13..965.93 rows=32 width=75) (actual rows=25 loops=1)
+  Group Key: i.item_id, b.isbn
+  Buffers: shared hit=359
+  ->  Sort  (cost=965.13..965.21 rows=32 width=72) (actual rows=29 loops=1)
+        Sort Key: i.item_id, b.isbn
+        Sort Method: quicksort  Memory: 27kB
+        Buffers: shared hit=359
+        ->  Nested Loop  (cost=320.63..964.33 rows=32 width=72) (actual rows=29 loops=1)
+              Buffers: shared hit=359
+              ->  Hash Right Join  (cost=320.34..774.27 rows=32 width=30) (actual rows=29 loops=1)
+                    Hash Cond: (c.item_id = b.item_id)
+                    Buffers: shared hit=284
+                    ->  Seq Scan on copy c  (cost=0.00..391.77 rows=23677 width=17) (actual rows=23677 loops=1)
+                          Buffers: shared hit=155
+                    ->  Hash  (cost=320.02..320.02 rows=25 width=17) (actual rows=25 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                          Buffers: shared hit=129
+                          ->  Seq Scan on book b  (cost=0.00..320.02 rows=25 width=17) (actual rows=25 loops=1)
+                                Filter: ((author)::text = 'Meadows, Daisy'::text)
+                                Rows Removed by Filter: 15257
+                                Buffers: shared hit=129
+              ->  Memoize  (cost=0.30..7.51 rows=1 width=46) (actual rows=1 loops=29)
+                    Cache Key: b.item_id
+                    Cache Mode: logical
+                    Hits: 4  Misses: 25  Evictions: 0  Overflows: 0  Memory Usage: 4kB
+                    Buffers: shared hit=75
+                    ->  Index Scan using item_pkey on item i  (cost=0.29..7.50 rows=1 width=46) (actual rows=1 loops=25)
+                          Index Cond: (item_id = b.item_id)
+                          Buffers: shared hit=75
+Planning:
+  Buffers: shared hit=18
+Planning Time: 0.154 ms
+Execution Time: 2.001 ms
+
+after / overdue
+Limit  (cost=1.13..137.77 rows=25 width=69) (actual rows=25 loops=1)
+  Buffers: shared hit=232
+  ->  Nested Loop  (cost=1.13..3225.89 rows=590 width=69) (actual rows=25 loops=1)
+        Buffers: shared hit=232
+        ->  Nested Loop  (cost=0.85..2924.89 rows=590 width=58) (actual rows=25 loops=1)
+              Buffers: shared hit=157
+              ->  Nested Loop  (cost=0.56..2714.34 rows=590 width=20) (actual rows=25 loops=1)
+                    Buffers: shared hit=82
+                    ->  Index Scan using idx_loan_open_due on loan l  (cost=0.28..1646.39 rows=590 width=16) (actual rows=25 loops=1)
+                          Index Cond: (due_date < CURRENT_DATE)
+                          Buffers: shared hit=7
+                    ->  Index Scan using copy_pkey on copy c  (cost=0.29..1.81 rows=1 width=8) (actual rows=1 loops=25)
+                          Index Cond: (copy_id = l.copy_id)
+                          Buffers: shared hit=75
+              ->  Index Scan using item_pkey on item i  (cost=0.29..0.36 rows=1 width=46) (actual rows=1 loops=25)
+                    Index Cond: (item_id = c.item_id)
+                    Buffers: shared hit=75
+        ->  Index Scan using library_user_pkey on library_user u  (cost=0.28..0.51 rows=1 width=15) (actual rows=1 loops=25)
+              Index Cond: (user_id = l.user_id)
+              Buffers: shared hit=75
+Planning:
+  Buffers: shared hit=24
+Planning Time: 0.298 ms
+Execution Time: 0.097 ms
+
+after / demand
+Incremental Sort  (cost=1996.48..2061.14 rows=970 width=67) (actual rows=12 loops=1)
+  Sort Key: ranked.media_type, ranked."position"
+  Presorted Key: ranked.media_type
+  Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 26kB  Peak Memory: 26kB
+  Buffers: shared hit=419
+  ->  Subquery Scan on ranked  (cost=1978.99..2010.52 rows=970 width=67) (actual rows=12 loops=1)
+        Buffers: shared hit=419
+        ->  WindowAgg  (cost=1978.99..2000.82 rows=970 width=67) (actual rows=12 loops=1)
+              Run Condition: (row_number() OVER (?) <= 3)
+              Buffers: shared hit=419
+              ->  Sort  (cost=1978.99..1981.42 rows=970 width=59) (actual rows=571 loops=1)
+                    Sort Key: i.media_type, d.checkouts DESC, i.item_id
+                    Sort Method: quicksort  Memory: 75kB
+                    Buffers: shared hit=419
+                    ->  Hash Join  (cost=1444.35..1930.87 rows=970 width=59) (actual rows=571 loops=1)
+                          Hash Cond: (i.item_id = d.item_id)
+                          Buffers: shared hit=419
+                          ->  Seq Scan on item i  (cost=0.00..438.37 rows=18337 width=51) (actual rows=18337 loops=1)
+                                Buffers: shared hit=255
+                          ->  Hash  (cost=1432.23..1432.23 rows=970 width=12) (actual rows=571 loops=1)
+                                Buckets: 1024  Batches: 1  Memory Usage: 33kB
+                                Buffers: shared hit=164
+                                ->  Subquery Scan on d  (cost=1412.83..1432.23 rows=970 width=12) (actual rows=571 loops=1)
+                                      Buffers: shared hit=164
+                                      ->  HashAggregate  (cost=1412.83..1422.53 rows=970 width=12) (actual rows=571 loops=1)
+                                            Group Key: c.item_id
+                                            Batches: 1  Memory Usage: 129kB
+                                            Buffers: shared hit=164
+                                            ->  Hash Join  (cost=710.10..1407.98 rows=970 width=4) (actual rows=600 loops=1)
+                                                  Hash Cond: (l.copy_id = c.copy_id)
+                                                  Buffers: shared hit=164
+                                                  ->  Bitmap Heap Scan on loan l  (cost=22.37..717.70 rows=970 width=4) (actual rows=600 loops=1)
+                                                        Recheck Cond: ((checkout_date >= (CURRENT_DATE - 29)) AND (checkout_date < (CURRENT_DATE + 1)))
+                                                        Heap Blocks: exact=5
+                                                        Buffers: shared hit=9
+                                                        ->  Bitmap Index Scan on idx_loan_checkout  (cost=0.00..22.13 rows=970 width=0) (actual rows=600 loops=1)
+                                                              Index Cond: ((checkout_date >= (CURRENT_DATE - 29)) AND (checkout_date < (CURRENT_DATE + 1)))
+                                                              Buffers: shared hit=4
+                                                  ->  Hash  (cost=391.77..391.77 rows=23677 width=8) (actual rows=23677 loops=1)
+                                                        Buckets: 32768  Batches: 1  Memory Usage: 1181kB
+                                                        Buffers: shared hit=155
+                                                        ->  Seq Scan on copy c  (cost=0.00..391.77 rows=23677 width=8) (actual rows=23677 loops=1)
+                                                              Buffers: shared hit=155
+Planning:
+  Buffers: shared hit=14
+Planning Time: 0.185 ms
+Execution Time: 3.591 ms
+
+after / author
+GroupAggregate  (cost=443.96..444.76 rows=32 width=75) (actual rows=25 loops=1)
+  Group Key: i.item_id, b.isbn
+  Buffers: shared hit=173
+  ->  Sort  (cost=443.96..444.04 rows=32 width=72) (actual rows=29 loops=1)
+        Sort Key: i.item_id, b.isbn
+        Sort Method: quicksort  Memory: 27kB
+        Buffers: shared hit=173
+        ->  Nested Loop Left Join  (cost=5.05..443.16 rows=32 width=72) (actual rows=29 loops=1)
+              Buffers: shared hit=173
+              ->  Nested Loop  (cost=4.77..255.28 rows=25 width=63) (actual rows=25 loops=1)
+                    Buffers: shared hit=97
+                    ->  Bitmap Heap Scan on book b  (cost=4.48..67.66 rows=25 width=17) (actual rows=25 loops=1)
+                          Recheck Cond: ((author)::text = 'Meadows, Daisy'::text)
+                          Heap Blocks: exact=20
+                          Buffers: shared hit=22
+                          ->  Bitmap Index Scan on idx_book_author  (cost=0.00..4.47 rows=25 width=0) (actual rows=25 loops=1)
+                                Index Cond: ((author)::text = 'Meadows, Daisy'::text)
+                                Buffers: shared hit=2
+                    ->  Index Scan using item_pkey on item i  (cost=0.29..7.50 rows=1 width=46) (actual rows=1 loops=25)
+                          Index Cond: (item_id = b.item_id)
+                          Buffers: shared hit=75
+              ->  Index Scan using idx_copy_item on copy c  (cost=0.29..7.50 rows=1 width=17) (actual rows=1 loops=25)
+                    Index Cond: (item_id = b.item_id)
+                    Buffers: shared hit=76
+Planning:
+  Buffers: shared hit=24
+Planning Time: 0.172 ms
+Execution Time: 0.108 ms
+overdue | identical ordered rows: 25 | first: [(100029, 3897, 'Omar Kim', 'Chukchi Sea oil & gas lease sale 126 : draft environmental impact statement', datetime.date(2026, 11, 14), 15)]
+demand | identical ordered rows: 12 | first: [('audio', 1, 3730, 'Celtic lullaby', 1)]
+author | identical ordered rows: 25 | first: [(5371, 'Fern, the green fairy', '9780439744676', 2, 2)]

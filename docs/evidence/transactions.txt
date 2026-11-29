@@ -1,0 +1,37 @@
+PostgreSQL 160002 | backend PIDs 14323 14324
+
+Atomicity and isolation
+Invalid due date rolled back: 23514
+B after rollback: ('available', 0)
+A before commit: ('checked_out', 1)
+B before commit: ('available', 0)
+B after commit: ('checked_out', 1)
+
+Consistency
+Duplicate open loan rejected: 23505
+B after duplicate attempt: ('checked_out', 1)
+
+Two reads / READ COMMITTED
+A first read: 2026-12-13
+A second read after B commits: 2026-12-20
+A new transaction: 2026-12-20
+
+Two reads / REPEATABLE READ
+A first read: 2026-12-13
+A second read after B commits: 2026-12-13
+A new transaction: 2026-12-20
+
+Two seven-day renewals / READ COMMITTED
+A and B initially read: (datetime.date(2026, 12, 13), datetime.date(2026, 12, 13))
+Committed deadline: 2026-12-20
+
+Two seven-day renewals / SERIALIZABLE
+A and B initially read: (datetime.date(2026, 12, 13), datetime.date(2026, 12, 13))
+B rolled back on stale write: 40001
+Committed deadline: 2026-12-27
+
+Durability
+fsync and synchronous_commit: ('on', 'on')
+Before disconnect: (100602, 23678, 2001, datetime.date(2026, 12, 27), 'checked_out')
+Restart your disposable local PostgreSQL cluster, then press Enter. Database server restarted: True
+After restart: (100602, 23678, 2001, datetime.date(2026, 12, 27), 'checked_out')
