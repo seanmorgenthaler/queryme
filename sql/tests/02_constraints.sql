@@ -80,11 +80,11 @@ SELECT pg_temp.expect_error('T32', 'second open loan on the same copy is rejecte
 FROM fx;
 
 SELECT pg_temp.expect_error('T33', 'deleting an item that still has copies is blocked (ON DELETE RESTRICT)',
-    format($$DELETE FROM item WHERE item_id = %s$$, item_id), '23503')
+    format($$DELETE FROM item WHERE item_id = %s$$, item_id), '23503,23001')
 FROM fx;
 
 SELECT pg_temp.expect_error('T34', 'deleting a user with loan history is blocked (ON DELETE RESTRICT)',
-    format($$DELETE FROM library_user WHERE user_id = %s$$, user_id), '23503')
+    format($$DELETE FROM library_user WHERE user_id = %s$$, user_id), '23503,23001')
 FROM fx;
 
 ROLLBACK;

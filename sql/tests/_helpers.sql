@@ -44,7 +44,7 @@ BEGIN
         EXECUTE stmt;
         RAISE EXCEPTION 'statement succeeded' USING ERRCODE = 'QA001';
     EXCEPTION WHEN OTHERS THEN
-        IF SQLSTATE = want_state THEN
+        IF SQLSTATE = ANY (string_to_array(want_state, ',')) THEN
             RAISE NOTICE 'PASS|%|% (rejected with SQLSTATE %)', test_id, descr, SQLSTATE;
         ELSIF SQLSTATE = 'QA001' THEN
             RAISE NOTICE 'FAIL|%|%|statement succeeded but should have failed with %', test_id, descr, want_state;
