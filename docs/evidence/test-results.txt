@@ -1,0 +1,97 @@
+QueryMe test suite
+Run at:   2026-11-29 10:27 UTC
+Database: queryme_library on localhost (PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1))
+
+
+sql/tests/01_data_integrity.sql
+  PASS  T01   item has at least 1,000 rows (18337)
+  PASS  T02   book has at least 1,000 rows (15282)
+  PASS  T03   copy has at least 1,000 rows (23677)
+  PASS  T04   library_user has at least 1,000 rows (2000)
+  PASS  T05   loan has at least 1,000 rows (100600)
+  PASS  T06   items without exactly one matching subtype row [0]
+  PASS  T07   copies pointing to a missing item [0]
+  PASS  T08   loans pointing to a missing copy or user [0]
+  PASS  T09   copies with more than one open loan [0]
+  PASS  T10   checked_out copies without an open loan [0]
+  PASS  T11   open loans on copies not marked checked_out [0]
+  PASS  T12   loans with impossible dates [0]
+  PASS  T13   duplicate or malformed emails [0]
+  PASS  T14   v_catalog rows = item rows [18337]
+  PASS  T15   v_item_availability copies = copy rows [23677]
+  PASS  T16   performance and integrity indexes present [5]
+  PASS  T17   checkout_copy(int, int, date) function present
+
+sql/tests/02_constraints.sql
+  PASS  T18   item with an unknown media_type is rejected (rejected with SQLSTATE 23514)
+  PASS  T19   item with a malformed Dewey number is rejected (rejected with SQLSTATE 23514)
+  PASS  T20   item without a title is rejected (rejected with SQLSTATE 23502)
+  PASS  T21   book subtype row for a video item is rejected (rejected with SQLSTATE 23503)
+  PASS  T22   duplicate ISBN is rejected (rejected with SQLSTATE 23505)
+  PASS  T23   user with a malformed email is rejected (rejected with SQLSTATE 23514)
+  PASS  T24   user with a duplicate email is rejected (rejected with SQLSTATE 23505)
+  PASS  T25   user with an unknown role is rejected (rejected with SQLSTATE 23514)
+  PASS  T26   copy with an unknown status is rejected (rejected with SQLSTATE 23514)
+  PASS  T27   loan due before its checkout date is rejected (rejected with SQLSTATE 23514)
+  PASS  T28   loan returned before its checkout date is rejected (rejected with SQLSTATE 23514)
+  PASS  T29   loan for a non-existent user is rejected (rejected with SQLSTATE 23503)
+  PASS  T30   loan for a non-existent copy is rejected (rejected with SQLSTATE 23503)
+  PASS  T31   first open loan on a copy is accepted
+  PASS  T32   second open loan on the same copy is rejected (rejected with SQLSTATE 23505)
+  PASS  T33   deleting an item that still has copies is blocked (ON DELETE RESTRICT) (rejected with SQLSTATE 23503)
+  PASS  T34   deleting a user with loan history is blocked (ON DELETE RESTRICT) (rejected with SQLSTATE 23503)
+
+sql/tests/03_crud.sql
+  PASS  T35   CREATE: new book visible in v_catalog with its author [Vinob, Sreelakshmy]
+  PASS  T36   CREATE: three copies added, all available [3/3]
+  PASS  T37   READ: lookup by ISBN joins item and book [Database Systems: QA Edition]
+  PASS  T38   READ: v_catalog returns subtype-specific columns for every media type
+  PASS  T39   UPDATE: title and publisher changed [Database Systems: QA Edition (2nd ed.) / QueryMe University Press]
+  PASS  T40   UPDATE: damaged copy no longer counts as available [2/3]
+  PASS  T41   UPDATE: patron status changed to suspended [suspended]
+  PASS  T42   UPDATE: returning an overdue loan removes it from v_overdue_loans and frees the copy
+  PASS  T43   DELETE: removing an item cascades to its book subtype row
+  PASS  T44   DELETE: a user with no loan history can be deleted
+
+sql/tests/04_queries.sql
+  PASS  T45   overdue: returns one page of 25 rows [25]
+  PASS  T46   overdue: rows and order match the reference computation [0]
+  PASS  T47   overdue: every row is really overdue and still open
+  PASS  T48   overdue: view total equals open loans past due [300]
+  PASS  T49   demand: at most 3 titles per medium, positions numbered 1..n
+  PASS  T50   demand: checkout counts match a direct count over loan and copy
+  PASS  T51   demand: no title outside the list beats the medium's #3
+  PASS  T52   demand: rows are sorted by checkouts (desc) within each medium
+  PASS  T53   author: one row per book by the author [25]
+  PASS  T54   author: titles, ISBNs and copy counts match the reference [0]
+  PASS  T55   author: available copies never exceed total copies
+
+sql/tests/05_transactions.sql
+  PASS  T56   checkout by a suspended patron is refused (rejected with SQLSTATE P0001)
+  PASS  T57   checkout of a non-existent copy is refused (rejected with SQLSTATE P0001)
+  PASS  T58   checkout with a due date in the past is refused (rejected with SQLSTATE 23514)
+  PASS  T59   ATOMICITY: after the failed checkout the copy is still available with no open loan [available/0]
+  PASS  T60   checkout of an available copy returns a new loan id
+  PASS  T61   checkout marks the copy checked_out and records exactly one open loan [checked_out/1]
+  PASS  T62   loan row carries the patron, today's date and the requested due date [t,t,t]
+  PASS  T63   checking out the same copy again is refused (rejected with SQLSTATE P0001)
+  PASS  T64   ROLLBACK TO SAVEPOINT undoes the second checkout but keeps the first
+  PASS  T65   after check-in the same copy can be borrowed again
+
+sql/tests/06_indexes.sql
+  PASS  T66   overdue query uses idx_loan_open_due
+  PASS  T67   demand query uses idx_loan_checkout
+  PASS  T68   author query uses idx_book_author
+  PASS  T69   author: estimated cost 444.76 with index vs 1283.72 without (2.9x cheaper)
+  PASS  T70   demand: estimated cost 1379.30 with index vs 4495.86 without (3.3x cheaper)
+  PASS  T71   overdue: estimated cost 132.43 with index vs 3599.68 without (27.2x cheaper)
+
+scripts/test_concurrency.sh
+  PASS  T72   race: desk A's checkout commits
+  PASS  T73   race: desk B blocks on A's row lock instead of reading stale data (waited 2.0s)
+  PASS  T74   race: after A commits, desk B is refused (copy is no longer available)
+  PASS  T75   race: exactly one open loan exists, owned by desk A
+  PASS  T76   lock_timeout: desk B gives up after 500 ms while A holds the copy (SQLSTATE 55P03)
+  PASS  T77   rollback: after A rolls back, the copy is available again
+
+Summary: 77 passed, 0 failed, 0 errors

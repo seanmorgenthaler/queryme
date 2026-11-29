@@ -23,7 +23,14 @@ jobs:
       PGPASSWORD: postgres        # throwaway CI container, not the RDS password
     steps:
       - uses: actions/checkout@v4
-      - name: Install PostgreSQL client
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Install PostgreSQL 18 client (pg_dump must match the server's major version)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-18
       - name: Build tables, load data, verify
         run: ./scripts/build.sh
+      - name: Run test suite (Part 5)
+        run: ./scripts/run_tests.sh --no-evidence
+      - name: Backup and recovery drill (Part 6)
+        run: DRILL_EVIDENCE=/dev/null ./scripts/recovery_drill.sh
