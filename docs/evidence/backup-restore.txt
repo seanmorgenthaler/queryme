@@ -1,11 +1,11 @@
 QueryMe backup and recovery drill
-Run at:   2026-11-29 10:26 UTC
-Source:   queryme_library on localhost (PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1))
-Tools:    pg_dump (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), pg_restore (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
+Run at:   2026-11-29 18:58 UTC
+Source:   queryme_library on local socket (PostgreSQL 17.11 (Homebrew))
+Tools:    pg_dump (PostgreSQL) 18.7 (Homebrew), pg_restore (PostgreSQL) 18.7 (Homebrew)
 
 == Step 1. Back up the live database
-Backup written: backups/queryme_library_20261129T102620Z.dump (2.3M, 0s)
-Manifest:       backups/queryme_library_20261129T102620Z.manifest
+Backup written: backups/queryme_library_20261129T185843Z.dump (2.3M, 1s)
+Manifest:       backups/queryme_library_20261129T185843Z.manifest
 
 == Step 2. Restore it into queryme_drill (stand-in for production during the drill)
 Verification passed: queryme_drill matches the backup exactly (23 checks).
@@ -21,28 +21,28 @@ State after the disaster:
   MISMATCH  objects.views          expected v_catalog,v_item_availability,v_overdue_, found v_catalog,v_item_availability
 Verification FAILED: queryme_drill differs from the backup.
 
-Recovery: full restore from backups/queryme_library_20261129T102620Z.dump
-Restored backups/queryme_library_20261129T102620Z.dump into queryme_drill in 0s
+Recovery: full restore from backups/queryme_library_20261129T185843Z.dump
+Restored backups/queryme_library_20261129T185843Z.dump into queryme_drill in 1s
 Verification passed: queryme_drill matches the backup exactly (23 checks).
 Recovery time (RTO) for a full restore: 1s
-Data lost (RPO): changes made after the backup at 20261129T102620Z
+Data lost (RPO): changes made after the backup at 20261129T185843Z
 
 == Scenario 2: accidental DELETE, keep newer work
-After the backup, the desk records new loan 100661 (must survive the recovery).
+After the backup, the desk records new loan 100613 (must survive the recovery).
 Disaster: DELETE FROM loan WHERE checkout_date < CURRENT_DATE - 365  -> 52277 loans deleted by mistake
 Loans now: 48324 (backup had 100600)
 
 Recovery: restore the backup into queryme_drill_staging, copy back only the deleted rows
-Restored backups/queryme_library_20261129T102620Z.dump into queryme_drill_staging in 0s
+Restored backups/queryme_library_20261129T185843Z.dump into queryme_drill_staging in 1s
 Verification passed: queryme_drill_staging matches the backup exactly (23 checks).
 COPY 52277
-Rows copied back in 1s
+Rows copied back in 2s
 Loans now: 100601 (= 100600 from the backup + 1 new loan)
-Old loans recovered: 52277 of 52277; new loan 100661 still present: t
+Old loans recovered: 52277 of 52277; new loan 100613 still present: t
 Scenario 2 PASSED
 Integrity after the partial restore:
   duplicate open loans: 0
   loans with impossible dates: 0
 
-== Cleanup: scratch databases queryme_drill and queryme_drill_staging dropped. Backup kept at backups/queryme_library_20261129T102620Z.dump
+== Cleanup: scratch databases queryme_drill and queryme_drill_staging dropped. Backup kept at backups/queryme_library_20261129T185843Z.dump
 Drill finished successfully.
