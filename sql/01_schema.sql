@@ -1,6 +1,31 @@
 DROP VIEW  IF EXISTS v_overdue_loans, v_item_availability, v_catalog CASCADE;
 DROP TABLE IF EXISTS loan, copy, library_user, video, audio, periodical, book, item CASCADE;
 
+-- ISBN helpers (ISO 2108). ISBNs are stored as 13-digit ISBN-13 only.
+-- ISBN-13 check digit: weights 1,3,1,3... over all 13 digits; the sum must be a multiple of 10.
+CREATE OR REPLACE FUNCTION isbn13_is_valid(p text) RETURNS boolean
+LANGUAGE sql IMMUTABLE STRICT AS $$
+    SELECT p ~ '^97[89][0-9]{10}$'
+       AND (SELECT sum(substr(p, i, 1)::int * CASE WHEN i % 2 = 1 THEN 1 ELSE 3 END)
+            FROM generate_series(1, 13) AS i) % 10 = 0
+$$;
+
+-- ISBN-10 check digit: weights 10,9,...,1 (X = 10); the sum must be a multiple of 11.
+CREATE OR REPLACE FUNCTION isbn10_is_valid(p text) RETURNS boolean
+LANGUAGE sql IMMUTABLE STRICT AS $$
+    SELECT p ~ '^[0-9]{9}[0-9X]$'
+       AND (SELECT sum(CASE WHEN substr(p, i, 1) = 'X' THEN 10 ELSE substr(p, i, 1)::int END * (11 - i))
+            FROM generate_series(1, 10) AS i) % 11 = 0
+$$;
+
+-- ISBN-10 -> ISBN-13: prefix 978, keep the first 9 digits, recompute the check digit.
+CREATE OR REPLACE FUNCTION isbn10_to_13(p text) RETURNS text
+LANGUAGE sql IMMUTABLE STRICT AS $$
+    SELECT core || ((10 - (SELECT sum(substr(core, i, 1)::int * CASE WHEN i % 2 = 1 THEN 1 ELSE 3 END)
+                           FROM generate_series(1, 12) AS i) % 10) % 10)::text
+    FROM (SELECT '978' || substr(p, 1, 9) AS core) c
+$$;
+
 -- ---------- Supertype ----------
 CREATE TABLE item (
     item_id           INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -20,7 +45,7 @@ CREATE TABLE book (
     item_id     INTEGER PRIMARY KEY,
     media_type  VARCHAR(12) NOT NULL DEFAULT 'book' CHECK (media_type = 'book'),
     author      VARCHAR(150),                    -- NULL for anonymous/corporate works
-    isbn        VARCHAR(17)  UNIQUE,             -- NULL for older/uncatalogued books
+    isbn        CHAR(13)     UNIQUE CHECK (isbn13_is_valid(isbn)),  -- ISBN-13 only; NULL for older/uncatalogued books
     FOREIGN KEY (item_id, media_type) REFERENCES item (item_id, media_type) ON DELETE CASCADE
 );
 

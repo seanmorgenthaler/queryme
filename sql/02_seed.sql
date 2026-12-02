@@ -44,6 +44,31 @@ WHERE media_type IS NOT NULL
   AND NULLIF(btrim(title), '') IS NOT NULL      -- 86 rows are bare inventory records with no metadata
 GROUP BY bibnum;
 
+-- ---------- 2b. Pick one valid ISBN-13 per book ----------
+-- The ISBN field can hold several numbers. Each one is normalized to ISBN-13:
+--   13 digits            -> kept as is
+--   10 chars (ISBN-10)   -> check digit verified, then converted (978 + 9 digits + new check digit)
+--   9 digits (old SBN)   -> a leading 0 makes it an ISBN-10, then converted
+-- Numbers with a bad check digit are dropped. An ISBN-13 printed in the record is
+-- preferred; otherwise the first valid one in the field is used.
+CREATE TEMP TABLE stg_isbn_candidates AS
+SELECT t.bib_num, m.ord, tok,
+       CASE length(tok) WHEN 13 THEN 'isbn13' WHEN 10 THEN 'isbn10' ELSE 'sbn' END AS source,
+       CASE WHEN length(tok) = 13 THEN tok
+            WHEN length(tok) = 10 AND isbn10_is_valid(tok) THEN isbn10_to_13(tok)
+            WHEN length(tok) = 9  AND isbn10_is_valid('0' || tok) THEN isbn10_to_13('0' || tok)
+       END AS isbn13
+FROM stg_title t,
+     regexp_matches(t.isbn, '\m([0-9]{13}|[0-9]{9}[0-9Xx]|[0-9]{9})\M', 'g') WITH ORDINALITY AS m(match, ord),
+     LATERAL (SELECT upper(m.match[1]) AS tok) x
+WHERE t.media_type = 'book';
+
+CREATE TEMP TABLE stg_isbn AS
+SELECT DISTINCT ON (bib_num) bib_num, isbn13, source
+FROM stg_isbn_candidates
+WHERE isbn13_is_valid(isbn13)
+ORDER BY bib_num, (source = 'isbn13') DESC, ord;
+
 -- ---------- 3. Clean the MARC-style text fields ----------
 CREATE TEMP TABLE stg_clean AS
 SELECT bib_num, media_type, copies,
@@ -51,7 +76,7 @@ SELECT bib_num, media_type, copies,
        left(rtrim(regexp_replace(title, '\s+/\s.*$', ''), ' :;,./'), 255)               AS title,
        -- "Bach, Johann Sebastian, 1685-1750," -> "Bach, Johann Sebastian"
        left(NULLIF(rtrim(regexp_replace(author, ',\s*[0-9?]{3,4}-.*$', ''), ' ,'), ''), 150) AS author,
-       COALESCE(substring(isbn FROM '97[89][0-9]{10}'), substring(isbn FROM '[0-9]{9}[0-9X]')) AS isbn,
+       (SELECT i.isbn13 FROM stg_isbn i WHERE i.bib_num = stg_title.bib_num) AS isbn,
        substring(pub_year FROM '(1[4-9][0-9]{2}|20[0-9]{2})')::int                      AS year,
        -- "[Tribeca Films : Cinedigm,]" -> "Tribeca Films : Cinedigm"
        left(NULLIF(btrim(publisher, ' ,:;[]'), ''), 150)                                AS publisher
@@ -127,6 +152,12 @@ WHERE copy_id IN (SELECT copy_id FROM loan WHERE return_date IS NULL);
 
 ALTER TABLE loan ENABLE TRIGGER USER;
 ANALYZE;
+
+\echo 'ISBN normalization (books): where each stored ISBN-13 came from'
+SELECT source, count(*) AS books FROM stg_isbn GROUP BY source
+UNION ALL SELECT 'dropped: duplicate of another book''s ISBN', (SELECT count(*) FROM stg_isbn) - (SELECT count(isbn) FROM book)
+UNION ALL SELECT 'no valid ISBN in the record', (SELECT count(*) FROM book) - (SELECT count(*) FROM stg_isbn)
+ORDER BY 1;
 
 \echo 'rows loaded from CSV / titles kept / skipped (non-library media types):'
 SELECT (SELECT count(*) FROM stg_spl) AS csv_rows,
